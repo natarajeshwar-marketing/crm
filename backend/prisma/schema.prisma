@@ -1,0 +1,218 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id          String   @id
+  name        String
+  email       String   @unique
+  phone       String
+  password    String?
+  role        String
+  active      Boolean  @default(true)
+  joinedAt    String
+  avatarColor String
+  avatarUrl   String?
+  brand       String
+
+  assignedLeads Lead[]            @relation("AssignedAgent")
+  remarks       Remark[]
+  followUps     FollowUp[]
+  bookings      Booking[]
+  notifications AppNotification[]
+}
+
+model LeadStatus {
+  id     String  @id
+  name   String
+  order  Int
+  color  String
+  active Boolean @default(true)
+}
+
+model ServiceTaxonomy {
+  id     String  @id
+  name   String
+  active Boolean @default(true)
+}
+
+model SourceTaxonomy {
+  id     String  @id
+  name   String
+  active Boolean @default(true)
+}
+
+model ChannelTaxonomy {
+  id     String  @id
+  name   String
+  active Boolean @default(true)
+}
+
+model ZoneTaxonomy {
+  id     String  @id
+  name   String
+  active Boolean @default(true)
+}
+
+model RoleTaxonomy {
+  id      String   @id
+  name    String
+  active  Boolean  @default(true)
+  modules String[] @default([])
+}
+
+model Lead {
+  id              String   @id
+  ref             String   @unique
+  customerName    String
+  phone           String
+  secondaryPhone  String?
+  sourceId        String
+  serviceId       String
+  status          String
+  assignedAgentId String?
+  entryType       String
+  createdBy       String
+  brand           String
+  location        String
+  zone            String?
+  leadType        String?
+  campaign        String?
+  createdAt       String
+  lastContactedAt String?
+  estimatedValue  Float
+
+  assignedAgent User?          @relation("AssignedAgent", fields: [assignedAgentId], references: [id], onDelete: SetNull)
+  remarks       Remark[]
+  statusHistory StatusChange[]
+  followUps     FollowUp[]
+  bookings      Booking[]
+
+  @@index([status])
+  @@index([assignedAgentId])
+  @@index([createdAt])
+}
+
+model Remark {
+  id        String @id
+  leadId    String
+  authorId  String
+  text      String
+  createdAt String
+
+  lead   Lead @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  author User @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([leadId])
+}
+
+model StatusChange {
+  id        String  @id
+  leadId    String
+  from      String?
+  to        String
+  changedBy String
+  changedAt String
+
+  lead Lead @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@index([leadId])
+}
+
+model FollowUp {
+  id             String  @id
+  leadId         String
+  agentId        String
+  dueAt          String
+  method         String
+  status         String
+  note           String
+  outcome        String?
+  completedAt    String?
+  reminderSentAt String?
+
+  lead  Lead @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  agent User @relation(fields: [agentId], references: [id], onDelete: Cascade)
+
+  @@index([leadId])
+  @@index([agentId])
+  @@index([status])
+}
+
+model Booking {
+  id           String   @id
+  ref          String   @unique
+  leadId       String
+  customerName String
+  phone        String
+  serviceId    String
+  serviceDate  String
+  timeSlot     String
+  propertyType String
+  location     String
+  amountSar    Float
+  status       String
+  agentId      String
+  brand        String
+  createdAt    String
+
+  bookingType  String   @default("one_off")
+  frequency    String?
+  daysOfWeek   String[] @default([])
+  endDate      String?
+  totalVisits  Int      @default(1)
+
+  lead  Lead @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  agent User @relation(fields: [agentId], references: [id], onDelete: Cascade)
+
+  @@index([leadId])
+  @@index([agentId])
+}
+
+model MarketingSpend {
+  id        String  @id
+  campaign  String
+  channel   String
+  sourceId  String
+  startDate String  @default("")
+  endDate   String  @default("")
+  month     String
+  amountSar Float
+  brand     String
+  notes     String?
+
+  @@index([startDate, endDate])
+  @@index([month])
+}
+
+model ImportBatch {
+  id           String @id
+  fileName     String
+  sourceType   String
+  uploadedBy   String
+  totalRows    Int
+  importedRows Int
+  flaggedRows  Int
+  status       String
+  createdAt    String
+}
+
+model AppNotification {
+  id        String  @id
+  userId    String
+  type      String
+  title     String
+  body      String
+  createdAt String
+  readAt    String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
