@@ -1,5 +1,8 @@
 FROM node:22-alpine AS builder
 
+# Required by Prisma query engine on Alpine Linux
+RUN apk add --no-cache openssl libc6-compat
+
 WORKDIR /app
 
 COPY package*.json ./
@@ -13,6 +16,9 @@ COPY . .
 RUN npm run build
 
 FROM node:22-alpine AS runner
+
+# Required by Prisma query engine at runtime on Alpine Linux
+RUN apk add --no-cache openssl libc6-compat
 
 WORKDIR /app
 
