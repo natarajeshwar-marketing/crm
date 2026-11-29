@@ -145,6 +145,8 @@ interface AppState {
 
   upsertSpend: (input: Omit<MarketingSpend, "id"> & { id?: string }) => void
   deleteSpend: (id: string) => void
+  updateCampaign: (oldName: string, newName: string, channel?: string) => Promise<void>
+  deleteCampaign: (name: string) => Promise<void>
 
   upsertUser: (input: Omit<User, "id"> & { id?: string }) => void
   resetUserPassword: (id: string, password: string) => void
@@ -1054,6 +1056,55 @@ export const useApp = create<AppState>()((set, get) => ({
         set((s) => ({ marketingSpend: s.marketingSpend.filter((m) => m.id !== id) }))
         sync(
           apiRequest(`/marketing-spend/${id}`, {
+            method: "DELETE",
+          }),
+        )
+      },
+
+      updateCampaign: async (oldName, newName, channel) => {
+        set((s) => {
+          const nextSpend = s.marketingSpend.map((m) => {
+            if (m.campaign.toLowerCase() === oldName.toLowerCase()) {
+              return {
+                ...m,
+                campaign: newName || m.campaign,
+                channel: channel || m.channel,
+              }
+            }
+            return m
+          })
+          const nextLeads = s.leads.map((l) => {
+            if (l.campaign && l.campaign.toLowerCase() === oldName.toLowerCase()) {
+              return {
+                ...l,
+                campaign: newName || l.campaign,
+              }
+            }
+            return l
+          })
+          return { marketingSpend: nextSpend, leads: nextLeads }
+        })
+        await sync(
+          apiRequest("/campaigns/update", {
+            method: "POST",
+            body: JSON.stringify({ oldName, newName, channel }),
+          }),
+        )
+      },
+
+      deleteCampaign: async (name) => {
+        set((s) => ({
+          marketingSpend: s.marketingSpend.filter(
+            (m) => m.campaign.toLowerCase() !== name.toLowerCase(),
+          ),
+          leads: s.leads.map((l) =>
+            l.campaign && l.campaign.toLowerCase() === name.toLowerCase()
+              ? { ...l, campaign: null }
+              : l,
+          ),
+        }))
+        await sync(
+          apiRequest(`/campaigns/${encodeURIComponent(name)}`, {
             method: "DELETE",
           }),
         )

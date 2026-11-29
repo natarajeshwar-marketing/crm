@@ -12,6 +12,7 @@ import {
 } from "recharts"
 import {
   Coins,
+  Edit3,
   Plus,
   Target,
   TrendingUp,
@@ -46,7 +47,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { useApp } from "@/data/store"
+import { useApp, useCurrentUser } from "@/data/store"
 import {
   computeBookedRevenue,
   defaultFilters,
@@ -56,6 +57,7 @@ import {
 } from "@/data/selectors"
 import { fmtDate, formatDateYmd, num, sar } from "@/lib/format"
 import type { Lead, MarketingSpend } from "@/data/types"
+import { CampaignDetailDialog } from "@/components/marketing/campaign-detail-dialog"
 
 const formatMonthTick = (m: string) => {
   const [, mo] = m.split("-").map(Number)
@@ -68,6 +70,9 @@ const formatMonthTooltip = (m: string) => {
 }
 
 export default function MarketingPage() {
+  const me = useCurrentUser()
+  const isSuperAdmin = me.role === "super_admin"
+
   const spend = useApp((s) => s.marketingSpend)
   const leads = useApp((s) => s.leads)
   const bookings = useApp((s) => s.bookings)
@@ -78,6 +83,7 @@ export default function MarketingPage() {
     preset: "30d",
   })
   const [formOpen, setFormOpen] = useState(false)
+  const [selectedCampaign, setSelectedCampaign] = useState<string | null>(null)
 
   // Dynamic Year computation from entered dates across spend, leads, bookings, filters
   const [revenueYear, setRevenueYear] = useState<number>(() => new Date().getFullYear())
@@ -332,7 +338,14 @@ export default function MarketingPage() {
       <Card className="overflow-hidden p-0">
         <div className="flex items-center justify-between border-b px-4 py-3">
           <div>
-            <h2 className="text-sm font-semibold">Campaign performance</h2>
+            <div className="flex items-center gap-2">
+              <h2 className="text-sm font-semibold">Campaign performance</h2>
+              {isSuperAdmin && (
+                <Badge variant="outline" className="text-[10px] font-normal text-muted-foreground">
+                  Super Admin: Click campaign to edit / delete
+                </Badge>
+              )}
+            </div>
             <p className="text-muted-foreground text-xs">
               Attributed by the lead source and active dates of each campaign.
             </p>
@@ -355,19 +368,37 @@ export default function MarketingPage() {
                 <TableHead className="text-right">Revenue</TableHead>
                 <TableHead className="text-right">Cost / lead</TableHead>
                 <TableHead className="text-right">ROI</TableHead>
+                {isSuperAdmin && <TableHead className="w-16 text-right">Actions</TableHead>}
               </TableRow>
             </TableHeader>
             <TableBody>
               {roi.rows.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={8} className="text-muted-foreground py-8 text-center text-sm">
+                  <TableCell
+                    colSpan={isSuperAdmin ? 9 : 8}
+                    className="text-muted-foreground py-8 text-center text-sm"
+                  >
                     No marketing campaigns or spend entries recorded for this period. Click "Add spend" to create one.
                   </TableCell>
                 </TableRow>
               ) : (
                 roi.rows.map((r) => (
                   <TableRow key={r.key}>
-                    <TableCell className="font-medium">{r.campaign}</TableCell>
+                    <TableCell className="font-medium">
+                      {isSuperAdmin ? (
+                        <button
+                          type="button"
+                          onClick={() => setSelectedCampaign(r.campaign)}
+                          className="font-semibold text-primary hover:underline hover:text-primary/80 inline-flex items-center gap-1.5 text-left transition-colors group cursor-pointer"
+                          title="Click to view details, edit or delete campaign"
+                        >
+                          <span>{r.campaign}</span>
+                          <Edit3 className="size-3 opacity-60 group-hover:opacity-100 transition-opacity text-primary shrink-0" />
+                        </button>
+                      ) : (
+                        r.campaign
+                      )}
+                    </TableCell>
                     <TableCell className="text-muted-foreground text-sm">{r.channel}</TableCell>
                     <TableCell className="text-right tabular-nums">{sar(r.spend)}</TableCell>
                     <TableCell className="text-right tabular-nums">{num(r.leads)}</TableCell>
@@ -387,6 +418,18 @@ export default function MarketingPage() {
                         {r.roi.toFixed(2)}×
                       </span>
                     </TableCell>
+                    {isSuperAdmin && (
+                      <TableCell className="text-right">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="h-7 px-2 text-xs font-medium text-muted-foreground hover:text-foreground"
+                          onClick={() => setSelectedCampaign(r.campaign)}
+                        >
+                          <Edit3 className="size-3 mr-1" /> Edit
+                        </Button>
+                      </TableCell>
+                    )}
                   </TableRow>
                 ))
               )}
@@ -394,6 +437,14 @@ export default function MarketingPage() {
           </Table>
         </div>
       </Card>
+
+      <CampaignDetailDialog
+        open={Boolean(selectedCampaign)}
+        onOpenChange={(v) => !v && setSelectedCampaign(null)}
+        campaignName={selectedCampaign}
+        onCampaignUpdated={(newName) => setSelectedCampaign(newName)}
+        onCampaignDeleted={() => setSelectedCampaign(null)}
+      />
 
       <SpendDialog
         open={formOpen}
@@ -414,22 +465,26 @@ export default function MarketingPage() {
   )
 }
 
-function SpendDialog({
+export function SpendDialog({
   open,
   onOpenChange,
   entry,
   allSpend,
   onSave,
+  defaultCampaign,
+  defaultChannel: initialDefaultChannel,
 }: {
   open: boolean
   onOpenChange: (v: boolean) => void
   entry: MarketingSpend | null
   allSpend: MarketingSpend[]
   onSave: (v: Omit<MarketingSpend, "id"> & { id?: string }) => void
+  defaultCampaign?: string
+  defaultChannel?: string
 }) {
   const todayStr = formatDateYmd(new Date())
   const channelOptions = useChannelOptions()
-  const defaultChannel = channelOptions[0]?.value ?? "Instagram Ads"
+  const defaultChannel = initialDefaultChannel ?? channelOptions[0]?.value ?? "Instagram Ads"
 
   const effectiveChannelOptions = useMemo(() => {
     if (entry?.channel && !channelOptions.some((o) => o.value === entry.channel)) {
@@ -481,7 +536,17 @@ function SpendDialog({
       setIsNewCampaign(!isKnown)
     } else {
       // Creating a new spend record
-      if (runningCampaigns.length > 0) {
+      if (defaultCampaign) {
+        setIsNewCampaign(false)
+        setForm({
+          campaign: defaultCampaign,
+          channel: initialDefaultChannel || defaultChannel,
+          startDate: todayStr,
+          endDate: todayStr,
+          amountSar: 1000,
+          notes: "",
+        })
+      } else if (runningCampaigns.length > 0) {
         const defaultCamp = runningCampaigns[0]
         setIsNewCampaign(false)
         setForm({
@@ -505,7 +570,7 @@ function SpendDialog({
         })
       }
     }
-  }, [open, entry, runningCampaigns, todayStr, defaultChannel])
+  }, [open, entry, runningCampaigns, todayStr, defaultChannel, defaultCampaign, initialDefaultChannel])
 
   const set = <K extends keyof typeof form>(k: K, v: (typeof form)[K]) =>
     setForm((f) => ({ ...f, [k]: v }))

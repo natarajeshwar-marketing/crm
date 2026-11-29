@@ -1118,6 +1118,48 @@ export class AppController {
     return { deleted: true }
   }
 
+  // --- Campaign Management (Super Admin) ---
+  @Post("campaigns/update")
+  async updateCampaign(@Body() body: { oldName: string; newName: string; channel?: string }) {
+    const { oldName, newName, channel } = body
+    if (!oldName) throw new BadRequestException("oldName is required")
+
+    const spendUpdate: any = {}
+    if (newName && newName !== oldName) spendUpdate.campaign = newName
+    if (channel) spendUpdate.channel = channel
+
+    if (Object.keys(spendUpdate).length > 0) {
+      await this.prisma.marketingSpend.updateMany({
+        where: { campaign: oldName },
+        data: spendUpdate,
+      })
+    }
+
+    if (newName && newName !== oldName) {
+      await this.prisma.lead.updateMany({
+        where: { campaign: oldName },
+        data: { campaign: newName },
+      })
+    }
+
+    await this.invalidateCache()
+    return { success: true }
+  }
+
+  @Delete("campaigns/:name")
+  async deleteCampaign(@Param("name") name: string) {
+    const decodedName = decodeURIComponent(name)
+    await this.prisma.marketingSpend.deleteMany({
+      where: { campaign: decodedName },
+    })
+    await this.prisma.lead.updateMany({
+      where: { campaign: decodedName },
+      data: { campaign: null },
+    })
+    await this.invalidateCache()
+    return { success: true }
+  }
+
   // --- Users ---
   @Post("users")
   async upsertUser(@Body() body: any) {
